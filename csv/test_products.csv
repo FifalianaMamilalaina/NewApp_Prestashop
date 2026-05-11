@@ -1,0 +1,6 @@
+name,reference,price,quantity,description,active,id_category_default,link_rewrite
+"Smartphone Galactic S24","REF-PROD-001",899.99,50,"Un smartphone ultra-puissant avec écran AMOLED 120Hz.",1,2,"smartphone-galactic-s24"
+"Écouteurs Wireless Pro","REF-PROD-002",149.50,120,"Réduction de bruit active et son haute fidélité.",1,2,"ecouteurs-wireless-pro"
+"Moniteur Gaming 27p","REF-PROD-003",329.00,15,"Dalle IPS, 144Hz, temps de réponse 1ms.",1,2,"moniteur-gaming-27p"
+"Clavier Mécanique RGB","REF-PROD-004",89.00,45,"Switches rouges, rétroéclairage personnalisable.",1,2,"clavier-mecanique-rgb"
+"Souris Ergonomique","REF-PROD-005",59.90,200,"Design ergonomique pour un confort maximal.",1,2,"souris-ergonomique"

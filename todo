@@ -1,0 +1,27 @@
+NewAPP
+Backoffice ( avec login/mdp , mettre par defaut sur le formulaire )
+il faut protéger les pages du back office
+créer une page avec un bouton pour réinitialiser les données
+créer la page pour importer les 4 fichiers 
+3 fichiers csv pour le contenu import-data-mai-26	 
+csv modifié ce 11/05 à 13:15 , voir couleur rouge
+1 fichier zip pour les images :  images.zip 
+page pour afficher les commandes et modifier l’état
+echec paiement
+paiement effectué
+annulé
+FrontOffice
+créer la page d’accueil pour afficher les produits
+avec fiche produit
+faire marcher le workflow d’achat
+gestion de panier
+validation commande
+avec uniquement le choix “paiement à la livraison”
+pas de frais de livraison
+état de “mes commandes”
+ExistingApp
+s’assurer que 
+Toutes les données importées sont visibles quelque part dans le backoffice de prestashop.
+Que la modification des données aient un impact sur la NewAPP
+
+Note : Créer uniquement les pages demandées, pas de menu ni affichage non demandé
