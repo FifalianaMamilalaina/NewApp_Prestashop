@@ -9,9 +9,10 @@ import { useLocation } from 'react-router-dom';
 
 // Notre dictionnaire de transcription : Route Technique -> Langage Civil
 const carteTitreDePage = {
-  '/': 'Centre de Commandement Tactique',
-  '/import': 'Pont d\'Assimilation de Données',
-  '/reset': 'Panneau de Purge Définitive',
+  '/': 'Dashboard',
+  '/import': 'Import CSV',
+  '/reset': 'Réinitialisation',
+  '/commandes': 'Gestion des Commandes',
 };
 
 export default function Header() {

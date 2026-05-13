@@ -5,7 +5,7 @@
  * Surveille également en permanence si l'API est morte ou active.
  */
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Upload, Trash2, ExternalLink } from 'lucide-react';
+import { LayoutDashboard, Upload, Trash2, ExternalLink, ShoppingCart, LogOut, Store } from 'lucide-react';
 import { useState, useEffect } from 'react';
 
 // Toujours notre module traduit 
@@ -52,22 +52,30 @@ export default function Sidebar() {
         </div>
 
         <div className="sidebar-section">
-          <div className="sidebar-section-title">Stratégie & Transfert</div>
+          <div className="sidebar-section-title">Gestion</div>
           <NavLink to="/import" className={({isActive}) => `sidebar-link ${isActive ? 'active' : ''}`}>
             <Upload />
-            <span>IntraVeineuse (CSV)</span>
+            <span>Import CSV</span>
+          </NavLink>
+          <NavLink to="/commandes" className={({isActive}) => `sidebar-link ${isActive ? 'active' : ''}`}>
+            <ShoppingCart />
+            <span>Commandes</span>
           </NavLink>
           <NavLink to="/reset" className={({isActive}) => `sidebar-link ${isActive ? 'active' : ''}`}>
             <Trash2 />
-            <span>L'Armageddon (Reset)</span>
+            <span>Réinitialisation</span>
           </NavLink>
         </div>
 
         <div className="sidebar-section">
           <div className="sidebar-section-title">Extérieur</div>
+          <NavLink to="/boutique" className={({isActive}) => `sidebar-link ${isActive ? 'active' : ''}`}>
+            <Store />
+            <span>Voir la boutique</span>
+          </NavLink>
           <a href={routeSuperAdminBackoffice} target="_blank" rel="noopener noreferrer" className="sidebar-link">
             <ExternalLink />
-            <span>Boutique Origine (PS)</span>
+            <span>Back-Office PS</span>
           </a>
         </div>
       </nav>
@@ -76,8 +84,16 @@ export default function Sidebar() {
       <div className="sidebar-footer">
         <div className="sidebar-status">
           <div className={`status-dot ${moteurApiVerte ? '' : 'offline'}`}></div>
-          <span>API Mère : {moteurApiVerte ? 'Ondes Régulières' : 'Encéphalogramme Plat'}</span>
+          <span>API : {moteurApiVerte ? 'Connectée' : 'Hors ligne'}</span>
         </div>
+        <button
+          onClick={() => { localStorage.removeItem('estConnecte'); window.location.href = '/login'; }}
+          className="sidebar-link"
+          style={{ marginTop: 8, width: '100%', border: 'none', background: 'none', cursor: 'pointer', textAlign: 'left' }}
+        >
+          <LogOut size={18} />
+          <span>Déconnexion</span>
+        </button>
       </div>
     </aside>
   );

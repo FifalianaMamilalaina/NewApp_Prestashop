@@ -1,0 +1,80 @@
+NewAPP{
+    Backoffice ( avec login/mdp  )
+    {
+        - il faut protéger les pages du back office
+        - créer une page avec un bouton pour réinitialiser les données
+        - créer la page pour importer les 4 fichiers 
+            - 3 fichiers csv
+            - 1 fichier zip pour les images :  images.zip(dans ce fichier.zip, est mis directement les photos qui sont utiliser lors de l'immoprt de produit)
+        - page pour afficher les commandes et modifier l’état
+            - echec paiement
+            - paiement effectué
+            - annulé
+    }
+FrontOffice
+{
+    créer la page d’accueil pour afficher les produits
+    avec fiche produit
+    faire marcher le workflow d’achat
+    gestion de panier
+    validation commande
+    avec uniquement le choix “paiement à la livraison”
+    pas de frais de livraison
+    état de “mes commandes”
+}
+ExistingApp
+{
+    s’assurer que 
+    Toutes les données importées sont visibles quelque part dans le backoffice de prestashop.
+    Que la modification des données aient un impact sur la NewAPP
+}
+
+Note{
+        Créer uniquement les pages demandées, pas de menu ni affichage non demandé
+        rester simple comme un debutant surtout niveau code, mais garder quand meme le resultat final
+        on ne peut qu'utiliser les apis venant de prestashop, on peu pas toucher au code, ni directementavoir acces a la base
+    }
+}
+
+
+
+
+a modifier:
+sur NewApp, page accueil: frontoffice qui affiche les produits avec fiche produit et le workflow d'achat qui fonctionne(gestion de panier, validation commande, paiement à la livraison, état de “mes commandes”)
+on va ajouter un petit bouton admin aussi
+et c'est la, qu'on aura le login pour backend
+apres connexion, on aura une page avec 3 boutons:
+1 qui est reinitialisation, qui va vers une page qui va reinitialiser les donnees
+1 pour import, qui va vers la page d'import
+1 pour la liste des commandes et modifier l’état
+
+pour le design des pages, je veux rien, je veux juste une page vraiment tres tres simple, sans emoji  ni emoticone, pas de fond noir mais blanc comme normal, pas de header, footer, sidebar, rien de compliquer
+en gros, je veux que ce code soit un code de debutant facile a comprendre mais que le resultat reste le meme, je sais que c''est pssible
+
+
+NewAPP
+{
+    Backoffice{
+        a)Voici les état des commandes existants que nous allons utiliser (data import modifié)
+        i. dans le panier(pas encore dans commande mais card)
+        ii. paiement effecuté
+        iii. annulé
+        b)Tableau de bord
+        i.Par jour
+        1) nb de commande
+        2) montant
+        ii.Total général
+        c)Ny  import 1 ihany ny déclinaison, fa tsisy combinaison 
+    }
+    Frontoffice{
+        a) Changer le page d’accueil par défaut, par une page qui affiche la liste des utilisateurs existants. On peut choisir avec quel utilisateur on veut se connecter
+        i.  rajouter une option "utilisateur anonyme" 
+        b) mettre une marque sur les produits (voir date_availability_produit)
+        i. HOT : pour les produits sorties 1j avant
+        ii. NEW : pour les produits sorties 1 semaines avant
+        c) implémenter une recherche multicritère par produit
+        i. nom
+        ii.catégorie
+        iii. intervalle de prix
+    }
+}

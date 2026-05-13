@@ -256,3 +256,34 @@ export async function apiRecupererTousLesIds(ressource) {
     return [];
   }
 }
+
+/**
+ * REQUETE POST IMAGE — Envoyer une image pour un produit
+ * 
+ * L'API images de PrestaShop attend du multipart/form-data, pas du XML.
+ * On envoie le fichier image directement.
+ * 
+ * @param {string} idProduit - L'ID du produit auquel attacher l'image
+ * @param {File|Blob} fichierImage - Le fichier image à envoyer
+ * @param {string} nomFichier - Le nom du fichier (ex: "T_01.jpg")
+ */
+export async function requetePostImage(idProduit, fichierImage, nomFichier) {
+  let url = LIEN_BASE + '/images/products/' + idProduit + '?ws_key=' + CLE_API;
+
+  // Créer un FormData (c'est comme un formulaire HTML avec un champ fichier)
+  let formulaire = new FormData();
+  formulaire.append('image', fichierImage, nomFichier);
+
+  let reponse = await fetch(url, {
+    method: 'POST',
+    body: formulaire,
+    // PAS de Content-Type ici ! Le navigateur le génère automatiquement avec le boundary
+  });
+
+  if (!reponse.ok) {
+    let texteErreur = await reponse.text();
+    throw new Error('Erreur upload image (HTTP ' + reponse.status + ') : ' + texteErreur);
+  }
+
+  return true;
+}
