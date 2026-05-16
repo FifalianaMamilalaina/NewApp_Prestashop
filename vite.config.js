@@ -10,6 +10,11 @@ export default defineConfig({
         target: 'http://localhost/prestashop_edition_classic_version_8.2.6',
         changeOrigin: true,
         secure: false,
+      },
+      '/stock-api': {
+        target: 'http://localhost/prestashop_edition_classic_version_8.2.6/stock_update.php',
+        changeOrigin: true,
+        secure: false,
       }
     }
   }

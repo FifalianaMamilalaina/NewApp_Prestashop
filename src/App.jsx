@@ -15,6 +15,7 @@ import Dashboard from "./pages/Dashboard";
 import ImportPage from "./pages/ImportPage";
 import ResetPage from "./pages/ResetPage";
 import CommandesPage from "./pages/CommandesPage";
+import StockPage from "./pages/StockPage";
 
 // Pages FrontOffice
 import SelectUtilisateurPage from "./pages/SelectUtilisateurPage";
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="/admin/import" element={<ImportPage />} />
           <Route path="/admin/reset" element={<ResetPage />} />
           <Route path="/admin/commandes" element={<CommandesPage />} />
+          <Route path="/admin/stock" element={<StockPage />} />
         </Route>
 
         {/* ===== FRONTOFFICE — acces libre ===== */}

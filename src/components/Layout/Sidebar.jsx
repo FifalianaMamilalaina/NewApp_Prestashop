@@ -61,6 +61,10 @@ export default function Sidebar() {
             <ShoppingCart />
             <span>Commandes</span>
           </NavLink>
+          <NavLink to="/stock" className={({isActive}) => `sidebar-link ${isActive ? 'active' : ''}`}>
+            <Package />
+            <span>Gestion Stock</span>
+          </NavLink>
           <NavLink to="/reset" className={({isActive}) => `sidebar-link ${isActive ? 'active' : ''}`}>
             <Trash2 />
             <span>Réinitialisation</span>

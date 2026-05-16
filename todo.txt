@@ -78,3 +78,18 @@ NewAPP
         iii. intervalle de prix
     }
 }
+
+NewAPP
+Backoffice
+{
+    a) Vérifier les erreurs suivants dans l’import
+    i. Nom de colonne non conforme
+    ii. Format de date différente de DD/MM/YYYY
+    iii. Montant positif
+    b) rajouter une page qui permet d’ajouter en stock les produits
+    c) rajouter un tableau sur l’évolution du stock journalier d’un produit
+    i. dans prestashop, vous pouvez creer 1 seul endpoint pour ajouter en stock les produits {StockAvailable::updateQuantity($idProduct, 0, $delta)}
+}
+FrontOffice{            
+    Afficher la quantité en stock disponible sur la fiche produit
+}
