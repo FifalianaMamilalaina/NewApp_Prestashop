@@ -17,9 +17,17 @@ export default function PanierPage() {
     chargerPanier();
   }, []);
 
+  function obtenirClePanier() {
+    let u = null;
+    try {
+      u = JSON.parse(localStorage.getItem('utilisateurActif') || "null");
+    } catch(e) {}
+    return u?.id ? 'panier_' + u.id : 'panier_anonyme';
+  }
+
   function chargerPanier() {
     try {
-      let donnees = JSON.parse(localStorage.getItem('panier') || '[]');
+      let donnees = JSON.parse(localStorage.getItem(obtenirClePanier()) || '[]');
       setPanier(donnees);
     } catch (e) {
       setPanier([]);
@@ -28,7 +36,7 @@ export default function PanierPage() {
 
   // Sauvegarder le panier dans localStorage
   function sauvegarder(nouveauPanier) {
-    localStorage.setItem('panier', JSON.stringify(nouveauPanier));
+    localStorage.setItem(obtenirClePanier(), JSON.stringify(nouveauPanier));
     setPanier(nouveauPanier);
   }
 

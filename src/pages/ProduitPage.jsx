@@ -129,9 +129,15 @@ export default function ProduitPage() {
     if (!produit) return;
 
     // Récupérer le panier actuel
+    let clePanier = 'panier_anonyme';
+    try {
+      let u = JSON.parse(localStorage.getItem('utilisateurActif') || "null");
+      if (u && u.id) clePanier = 'panier_' + u.id;
+    } catch(e) {}
+
     let panier = [];
     try {
-      panier = JSON.parse(localStorage.getItem('panier') || '[]');
+      panier = JSON.parse(localStorage.getItem(clePanier) || '[]');
     } catch (e) {
       panier = [];
     }
@@ -169,7 +175,7 @@ export default function ProduitPage() {
     }
 
     // Sauvegarder
-    localStorage.setItem('panier', JSON.stringify(panier));
+    localStorage.setItem(clePanier, JSON.stringify(panier));
 
     // Afficher le message de confirmation
     setMessageAjout('Ajouté au panier !');

@@ -37,25 +37,130 @@ export default function ValiderCommandePage() {
   let [idCommande, setIdCommande] = useState("");
 
   // Récupérer le panier
+  let clePanier = utilisateurActif?.id ? "panier_" + utilisateurActif.id : "panier_anonyme";
   let panier = [];
   try {
-    panier = JSON.parse(localStorage.getItem("panier") || "[]");
+    panier = JSON.parse(localStorage.getItem(clePanier) || "[]");
   } catch (e) {
     panier = [];
   }
   let total = panier.reduce((s, a) => s + a.prix * a.quantite, 0);
 
+  // Guest Account States
+  let [etapeGuest, setEtapeGuest] = useState(0); // 0 = Choix, 1 = Formulaire
+  let [titreGuest, setTitreGuest] = useState("1");
+  let [nomGuest, setNomGuest] = useState("");
+  let [prenomGuest, setPrenomGuest] = useState("");
+  let [emailGuest, setEmailGuest] = useState("");
+  let [mdpGuest, setMdpGuest] = useState("");
+  let [dateNaissanceGuest, setDateNaissanceGuest] = useState("");
+  let [erreurGuest, setErreurGuest] = useState("");
+  let [enCoursGuest, setEnCoursGuest] = useState(false);
+
+  async function creerCompteGuest(e) {
+    e.preventDefault();
+    if (!nomGuest || !prenomGuest || !emailGuest || !mdpGuest) {
+      setErreurGuest("Veuillez remplir tous les champs obligatoires.");
+      return;
+    }
+    setEnCoursGuest(true);
+    setErreurGuest("");
+
+    try {
+      let xmlClient = `<?xml version="1.0" encoding="UTF-8"?>
+<prestashop xmlns:xlink="http://www.w3.org/1999/xlink">
+<customer>
+  <id_default_group>2</id_default_group>
+  <is_guest>1</is_guest>
+  <id_gender>${titreGuest}</id_gender>
+  <lastname><![CDATA[${nomGuest}]]></lastname>
+  <firstname><![CDATA[${prenomGuest}]]></firstname>
+  <email><![CDATA[${emailGuest}]]></email>
+  <passwd><![CDATA[${mdpGuest}]]></passwd>
+  ${dateNaissanceGuest ? `<birthday><![CDATA[${dateNaissanceGuest}]]></birthday>` : ''}
+  <active>1</active>
+</customer>
+</prestashop>`;
+
+      let repClient = await requetePost("customers", xmlClient);
+      let idClient = repClient.documentElement.querySelector("customer > id").textContent;
+
+      let compteGuest = {
+        id: idClient,
+        nom: nomGuest,
+        prenom: prenomGuest,
+        email: emailGuest,
+        isGuest: true
+      };
+      localStorage.setItem("utilisateurActif", JSON.stringify(compteGuest));
+      window.location.reload(); 
+    } catch (err) {
+      setErreurGuest("Erreur création compte invité : " + err.message);
+    }
+    setEnCoursGuest(false);
+  }
+
   if (!utilisateurActif) {
+    if (etapeGuest === 0) {
+      return (
+        <div style={{ textAlign: "center", padding: 80 }}>
+          <h2>Finalisez votre commande</h2>
+          <p style={{ color: "var(--text-secondary)", marginTop: 16, marginBottom: 32 }}>
+            Pour commander, veuillez choisir une option d'identification.
+          </p>
+          <div style={{ display: 'flex', gap: 16, justifyContent: 'center' }}>
+            <Link to="/" className="btn" style={{ border: '1px solid #ccc', padding: '12px 24px' }}>
+              J'ai déjà un compte
+            </Link>
+            <button className="btn btn-primary" style={{ padding: '12px 24px' }} onClick={() => setEtapeGuest(1)}>
+              Commander en tant qu'invité
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
-      <div style={{ textAlign: "center", padding: 80 }}>
-        <h2>Accès restreint</h2>
-        <p style={{ color: "var(--text-secondary)", marginTop: 16 }}>
-          Vous devez vous identifier avec un profil client pour valider une commande. 
-          Les commandes anonymes ne sont pas autorisées.
-        </p>
-        <Link to="/" className="btn btn-primary" style={{ marginTop: 24 }}>
-          Choisir mon profil
-        </Link>
+      <div style={{ maxWidth: 500, margin: '40px auto', background: '#fff', padding: 32, borderRadius: 8, border: '1px solid #eee' }}>
+        <button onClick={() => setEtapeGuest(0)} style={{ border: 'none', background: 'none', color: '#888', cursor: 'pointer', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <ArrowLeft size={16} /> Retour
+        </button>
+        <h2 style={{ marginBottom: 24 }}>Compte Invité</h2>
+        {erreurGuest && <p style={{ color: "red", marginBottom: 16 }}>{erreurGuest}</p>}
+        <form onSubmit={creerCompteGuest}>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: "block", marginBottom: 4 }}>Titre *</label>
+            <select className="select-field" value={titreGuest} onChange={e => setTitreGuest(e.target.value)}>
+              <option value="1">M.</option>
+              <option value="2">Mme</option>
+            </select>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}>
+            <div>
+              <label style={{ display: "block", marginBottom: 4 }}>Prénom *</label>
+              <input type="text" className="select-field" value={prenomGuest} onChange={e => setPrenomGuest(e.target.value)} />
+            </div>
+            <div>
+              <label style={{ display: "block", marginBottom: 4 }}>Nom *</label>
+              <input type="text" className="select-field" value={nomGuest} onChange={e => setNomGuest(e.target.value)} />
+            </div>
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: "block", marginBottom: 4 }}>E-mail *</label>
+            <input type="email" className="select-field" value={emailGuest} onChange={e => setEmailGuest(e.target.value)} />
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <label style={{ display: "block", marginBottom: 4 }}>Mot de passe *</label>
+            <input type="password" className="select-field" value={mdpGuest} onChange={e => setMdpGuest(e.target.value)} />
+          </div>
+          <div style={{ marginBottom: 24 }}>
+            <label style={{ display: "block", marginBottom: 4 }}>Date de naissance</label>
+            <input type="date" className="select-field" value={dateNaissanceGuest} onChange={e => setDateNaissanceGuest(e.target.value)} />
+          </div>
+          <button type="submit" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }} disabled={enCoursGuest}>
+            {enCoursGuest ? "Création en cours..." : "Créer le compte et continuer"}
+          </button>
+        </form>
       </div>
     );
   }
@@ -158,7 +263,7 @@ export default function ValiderCommandePage() {
         repCommande.documentElement.querySelector("order > id").textContent;
 
       // Succès ! Vider le panier
-      localStorage.setItem("panier", "[]");
+      localStorage.setItem(clePanier, "[]");
       setIdCommande(idCmd);
       setCommandeOk(true);
     } catch (erreurApi) {

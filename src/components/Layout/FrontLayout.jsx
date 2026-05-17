@@ -7,15 +7,6 @@
 import { Outlet, Link } from "react-router-dom";
 
 export default function FrontLayout() {
-  // Compter les articles dans le panier
-  let panier = [];
-  try {
-    panier = JSON.parse(localStorage.getItem("panier") || "[]");
-  } catch (e) {
-    panier = [];
-  }
-  let nbArticles = panier.reduce((total, item) => total + item.quantite, 0);
-
   // Lire l'utilisateur actif
   let utilisateur = null;
   try {
@@ -25,6 +16,16 @@ export default function FrontLayout() {
   } catch (e) {
     utilisateur = null;
   }
+
+  // Compter les articles dans le panier
+  let clePanier = utilisateur?.id ? "panier_" + utilisateur.id : "panier_anonyme";
+  let panier = [];
+  try {
+    panier = JSON.parse(localStorage.getItem(clePanier) || "[]");
+  } catch (e) {
+    panier = [];
+  }
+  let nbArticles = panier.reduce((total, item) => total + item.quantite, 0);
 
   return (
     <div>

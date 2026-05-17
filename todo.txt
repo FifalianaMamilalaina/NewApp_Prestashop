@@ -114,3 +114,21 @@ a modifier et verifier:{
         M_02,,,11,
     } est ce que c'est normal
 }
+
+nouvelles fontionnalite:
+mitovy exactement an'i anonyme ao am prestashop ny guest
+mijery site, ajout panier, passer commande,
+refa tonga passer commande de misy formulaire pour sois creer un compte et valider sa commande, sois selectionner un compte deja existant
+dans prestashop, ce compte sera creeer en tant que guest ou inviter
+
+
+compte guest: c'est exactement le meme principe que  l'utilisateur anonyme de prestashop
+quand un anonyme se connecte, il peut naviger, ajouter au panier, mais au moment de passer  au commande, il doit soit selectionner un comte client existant, soit creer un nouveau compte(
+    Titre(choix entre M. et Mme)
+    Prenom
+    Nom
+    E-mail
+    Mot de passe
+    Date de naissance
+)
+une fois le compte creer, on va creer un compte de type guest ou invite, sachant qu'il y a 3 type de compte(Client, anonyme, Guest)
