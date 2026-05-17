@@ -45,6 +45,21 @@ export default function ValiderCommandePage() {
   }
   let total = panier.reduce((s, a) => s + a.prix * a.quantite, 0);
 
+  if (!utilisateurActif) {
+    return (
+      <div style={{ textAlign: "center", padding: 80 }}>
+        <h2>Accès restreint</h2>
+        <p style={{ color: "var(--text-secondary)", marginTop: 16 }}>
+          Vous devez vous identifier avec un profil client pour valider une commande. 
+          Les commandes anonymes ne sont pas autorisées.
+        </p>
+        <Link to="/" className="btn btn-primary" style={{ marginTop: 24 }}>
+          Choisir mon profil
+        </Link>
+      </div>
+    );
+  }
+
   // Valider et créer la commande
   async function validerCommande(e) {
     e.preventDefault();
@@ -64,45 +79,7 @@ export default function ValiderCommandePage() {
 
     try {
       // --- Étape 1 : Créer ou retrouver le client ---
-      let idClient;
-
-      if (utilisateurActif?.id) {
-        // Utilisateur deja selectionne : on utilise son ID directement
-        idClient = utilisateurActif.id;
-      } else {
-        // Utilisateur anonyme : chercher par email ou creer
-        try {
-          let rep = await requeteGet(
-            "customers",
-            null,
-            "filter[email]=" + encodeURIComponent(email) + "&display=full",
-          );
-          let clientExist = rep.documentElement.querySelector("customer");
-          if (clientExist) {
-            idClient = clientExist.querySelector("id").textContent;
-          }
-        } catch (e) {
-          /* pas trouve */
-        }
-
-        if (!idClient) {
-          let xmlClient = `<?xml version="1.0" encoding="UTF-8"?>
-<prestashop xmlns:xlink="http://www.w3.org/1999/xlink">
-<customer>
-  <lastname><![CDATA[${nom}]]></lastname>
-  <firstname><![CDATA[${prenom || "Client"}]]></firstname>
-  <email><![CDATA[${email}]]></email>
-  <passwd><![CDATA[MotDePasse123!]]></passwd>
-  <active>1</active>
-</customer>
-</prestashop>`;
-          let repClient = await requetePost("customers", xmlClient);
-          idClient =
-            repClient.documentElement.querySelector(
-              "customer > id",
-            ).textContent;
-        }
-      }
+      let idClient = utilisateurActif.id;
 
       // --- Étape 2 : Créer l'adresse ---
       let xmlAdresse = `<?xml version="1.0" encoding="UTF-8"?>

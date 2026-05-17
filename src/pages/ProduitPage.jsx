@@ -50,6 +50,20 @@ export default function ProduitPage() {
         urlImage = '/api/images/products/' + id + '/' + idImageDefault + '?ws_key=' + import.meta.env.VITE_PS_API_KEY;
       }
 
+      // Fetch stock from API for all combinations and base product
+      let dicStock = {};
+      try {
+        let repStock = await requeteGet('stock_availables', null, `filter[id_product]=${id}&display=full`);
+        let noeudsStock = repStock.documentElement.querySelectorAll('stock_available');
+        for (let s of noeudsStock) {
+          let idAttr = s.querySelector('id_product_attribute')?.textContent || '0';
+          let qty = s.querySelector('quantity')?.textContent || '0';
+          dicStock[idAttr] = parseInt(qty, 10);
+        }
+      } catch (e) {
+        console.error('Erreur stock:', e);
+      }
+
       setProduit({
         id: id,
         nom: nom,
@@ -58,6 +72,7 @@ export default function ProduitPage() {
         descriptionCourte: descriptionCourte,
         reference: reference,
         urlImage: urlImage,
+        stockGlobal: dicStock['0'] !== undefined ? dicStock['0'] : null,
       });
 
       // Récupérer les déclinaisons (combinaisons)
@@ -89,6 +104,7 @@ export default function ProduitPage() {
             id: idCombi,
             reference: refCombi,
             prixImpact: prixImpact,
+            stock: dicStock[idCombi] !== undefined ? dicStock[idCombi] : null,
             nomsAttributs: nomsAttributs,
             label: nomsAttributs.join(' - ') || 'Variante #' + idCombi,
           });
@@ -180,6 +196,16 @@ export default function ProduitPage() {
     );
   }
 
+  let stockAffiche = null;
+  if (produit) {
+    if (declinaisons.length > 0 && declinaisonChoisie) {
+      let decl = declinaisons.find(d => d.id === declinaisonChoisie);
+      if (decl) stockAffiche = decl.stock;
+    } else {
+      stockAffiche = produit.stockGlobal;
+    }
+  }
+
   return (
     <div>
       {/* Bouton retour */}
@@ -232,10 +258,26 @@ export default function ProduitPage() {
 
           <div style={{
             fontSize: 32, fontWeight: 800, color: 'var(--accent-secondary)',
-            marginBottom: 24,
+            marginBottom: 8,
           }}>
             {produit.prix.toFixed(2)} €
           </div>
+
+          {stockAffiche !== null && (
+            <div style={{
+              display: 'inline-block',
+              padding: '4px 12px',
+              borderRadius: 20,
+              fontSize: 13,
+              fontWeight: 600,
+              marginBottom: 24,
+              backgroundColor: stockAffiche > 0 ? '#dcfce7' : '#fee2e2',
+              color: stockAffiche > 0 ? '#166534' : '#991b1b',
+              border: `1px solid ${stockAffiche > 0 ? '#bbf7d0' : '#fecaca'}`
+            }}>
+              {stockAffiche > 0 ? `${stockAffiche} en stock` : 'Rupture de stock'}
+            </div>
+          )}
 
           {/* Description courte */}
           {produit.descriptionCourte && (
