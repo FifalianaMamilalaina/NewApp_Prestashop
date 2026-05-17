@@ -271,8 +271,6 @@ export default function ImportPage() {
         produit.available_for_order = produit.available_for_order || 1;
         produit.show_price = produit.show_price || 1;
         produit.visibility = produit.visibility || "both";
-        produit.state = 1;
-        produit.indexed = 1;
 
         if (!produit.date_add) {
           let maintenant = new Date();
@@ -296,6 +294,7 @@ export default function ImportPage() {
         }
 
         let idCat = String(produit.id_category_default);
+
         produit.associations_xml = '  <associations>' +
           '<categories>' +
           '<category><id>' + idCat + '</id></category>' +
@@ -343,8 +342,9 @@ export default function ImportPage() {
   };
 
   const importerDeclinaisons = async (donneesParsee) => {
-    ajouterJournal("Import des declinaisons (mise a jour du stock)...", "info");
+    ajouterJournal("Import des déclinaisons (création attributs et stock)...", "info");
 
+    let { requetePost, requeteGet } = await import("../services/prestashopApi");
     let lignesTransformees = await transformerDeclinaisons(
       donneesParsee.lignes,
       ajouterJournal,
@@ -355,33 +355,132 @@ export default function ImportPage() {
     let nbSucces = 0;
     let listeErreurs = [];
 
+    // Caches pour éviter de foudroyer l'API pour les mêmes tailles/couleurs
+    let cacheGroupesOptions = {}; // { "taille": 1, "couleur": 2 }
+    let cacheValeursOptions = {}; // { "1_ngoza": 4, "2_mainty": 5 } // format: idGroupe_valeur -> idValeur
+
+    let cacheProduitsAvecDefaut = {};
+
     for (let i = 0; i < lignesTransformees.length; i++) {
       let ligne = lignesTransformees[i];
       try {
         let idProduit = await trouverProduitParReference(ligne.reference);
         if (!idProduit) {
-          throw new Error('Produit ref "' + ligne.reference + '" non trouve');
+          throw new Error('Produit ref "' + ligne.reference + '" non trouvé. Assurez-vous d\'avoir importé les produits avant.');
         }
 
-        if (ligne.stock > 0) {
-          await mettreAJourStockProduit(idProduit, ligne.stock);
-        }
+        if (ligne.estDeclinaison) {
+          // --- 1. GESTION DU GROUPE D'OPTION (Ex: "Taille", "Couleur") ---
+          let nomGroupe = ligne.nomGroupeAttribut;
+          let idGroupe = cacheGroupesOptions[nomGroupe.toLowerCase()];
+          
+          if (!idGroupe) {
+            let reponseGroupe = await requeteGet("product_options", null, "filter[name]=" + encodeURIComponent(nomGroupe) + "&display=full");
+            let groupeExistant = reponseGroupe.documentElement.querySelector("product_option");
+            if (groupeExistant) {
+              idGroupe = groupeExistant.querySelector("id").textContent;
+            } else {
+              let isColor = nomGroupe.toLowerCase().includes('couleur') ? 1 : 0;
+              let xmlGroupe = `<?xml version="1.0" encoding="UTF-8"?>
+              <prestashop xmlns:xlink="http://www.w3.org/1999/xlink">
+                <product_option>
+                  <is_color_group>${isColor}</is_color_group>
+                  <group_type>select</group_type>
+                  <name><language id="1"><![CDATA[${nomGroupe}]]></language></name>
+                  <public_name><language id="1"><![CDATA[${nomGroupe}]]></language></public_name>
+                </product_option>
+              </prestashop>`;
+              let resGroupe = await requetePost("product_options", xmlGroupe);
+              idGroupe = resGroupe.documentElement.querySelector("product_option > id").textContent;
+            }
+            cacheGroupesOptions[nomGroupe.toLowerCase()] = idGroupe;
+          }
 
-        ajouterJournal(
-          'Ref "' +
-            ligne.reference +
-            '" : stock mis a jour (' +
-            ligne.stock +
-            " unites)",
-          "success",
-        );
+          // --- 2. GESTION DE LA VALEUR DE L'OPTION (Ex: "kely", "mainty") ---
+          let nomValeur = ligne.nomAttribut;
+          let cleValeur = idGroupe + "_" + nomValeur.toLowerCase();
+          let idValeur = cacheValeursOptions[cleValeur];
+
+          if (!idValeur) {
+            let reponseValeur = await requeteGet("product_option_values", null, "filter[id_attribute_group]=" + idGroupe + "&filter[name]=" + encodeURIComponent(nomValeur) + "&display=full");
+            let valeurExistante = reponseValeur.documentElement.querySelector("product_option_value");
+            if (valeurExistante) {
+              idValeur = valeurExistante.querySelector("id").textContent;
+            } else {
+              let colorHtml = "";
+              if (nomValeur.toLowerCase() === 'mainty') colorHtml = "#000000";
+              else if (nomValeur.toLowerCase() === 'fotsy') colorHtml = "#ffffff";
+              let colorNode = colorHtml ? `<color><![CDATA[${colorHtml}]]></color>` : "<color></color>";
+              
+              let xmlValeur = `<?xml version="1.0" encoding="UTF-8"?>
+              <prestashop xmlns:xlink="http://www.w3.org/1999/xlink">
+                <product_option_value>
+                  <id_attribute_group>${idGroupe}</id_attribute_group>
+                  ${colorNode}
+                  <name><language id="1"><![CDATA[${nomValeur}]]></language></name>
+                </product_option_value>
+              </prestashop>`;
+              let resValeur = await requetePost("product_option_values", xmlValeur);
+              idValeur = resValeur.documentElement.querySelector("product_option_value > id").textContent;
+            }
+            cacheValeursOptions[cleValeur] = idValeur;
+          }
+
+          // --- 3. CREATION DE LA COMBINAISON ---
+          let referenceCombi = ligne.reference + "_" + nomValeur;
+          let reponseCombi = await requeteGet("combinations", null, "filter[id_product]="+idProduit+"&filter[reference]=" + encodeURIComponent(referenceCombi) + "&display=full");
+          let combiExistante = reponseCombi.documentElement.querySelector("combination");
+          
+          let idCombinaison = null;
+          if (combiExistante) {
+             idCombinaison = combiExistante.querySelector("id").textContent;
+             // S'il existe déjà et qu'on le recompte, c'est que le produit a déjà un défaut.
+             cacheProduitsAvecDefaut[idProduit] = true;
+          } else {
+             let isDefault = 0;
+             if (!cacheProduitsAvecDefaut[idProduit]) {
+                isDefault = 1;
+                cacheProduitsAvecDefaut[idProduit] = true;
+             }
+             let xmlCombi = `<?xml version="1.0" encoding="UTF-8"?>
+             <prestashop xmlns:xlink="http://www.w3.org/1999/xlink">
+               <combination>
+                 <id_product>${idProduit}</id_product>
+                 <reference><![CDATA[${referenceCombi}]]></reference>
+                 <price>${ligne.prixTTC || 0}</price>
+                 <minimal_quantity>1</minimal_quantity>
+                 <default_on>${isDefault}</default_on>
+                 <associations>
+                   <product_option_values>
+                     <product_option_value><id>${idValeur}</id></product_option_value>
+                   </product_option_values>
+                 </associations>
+               </combination>
+             </prestashop>`;
+             let resCombi = await requetePost("combinations", xmlCombi);
+             idCombinaison = resCombi.documentElement.querySelector("combination > id").textContent;
+          }
+
+          // --- 4. MISE A JOUR DU STOCK DE CETTE DECLINAISON ---
+          if (ligne.stock > 0 && idCombinaison) {
+            await mettreAJourStockDeclinaison(idProduit, idCombinaison, ligne.stock);
+            ajouterJournal(`Ref '${ligne.reference}' : Variante '${nomValeur}' créée avec ${ligne.stock} stock.`, "success");
+          } else {
+             ajouterJournal(`Ref '${ligne.reference}' : Variante '${nomValeur}' créée sans ajout de stock.`, "success");
+          }
+
+        } else {
+          // --- SI CE N'EST PAS UNE DECLINAISON (Juste pour mettre à jour le stock/prix du produit principal) ---
+          if (ligne.stock > 0) {
+            await mettreAJourStockProduit(idProduit, ligne.stock);
+          }
+          ajouterJournal(`Ref '${ligne.reference}' : Produit simple mis à jour avec ${ligne.stock} unités.`, "success");
+        }
+        
         nbSucces++;
       } catch (erreur) {
         listeErreurs.push("Ligne " + (i + 1) + ": " + erreur.message);
-        ajouterJournal(
-          "Erreur ligne " + (i + 1) + ": " + erreur.message,
-          "error",
-        );
+        ajouterJournal("Erreur ligne " + (i + 1) + ": " + erreur.message, "error");
       }
 
       setProgressionImport({ current: i + 1, total: total });
@@ -503,6 +602,63 @@ export default function ImportPage() {
       }
     } catch (erreur) {
       ajouterJournal("Erreur mise à jour stock : " + erreur.message, "warning");
+    }
+  }
+
+  async function mettreAJourStockDeclinaison(idProduit, idCombinaison, quantite) {
+    try {
+      let reponse = await requeteGet(
+        "stock_availables",
+        null,
+        "filter[id_product]=" + idProduit + "&filter[id_product_attribute]=" + idCombinaison + "&display=full",
+      );
+      let stock = reponse.documentElement.querySelector("stock_available");
+
+      if (stock) {
+        let idStock = stock.querySelector("id").textContent;
+        let idProd = stock.querySelector("id_product").textContent;
+        let idAttr = stock.querySelector("id_product_attribute").textContent;
+        let idShop = stock.querySelector("id_shop").textContent;
+        let idShopGroup = stock.querySelector("id_shop_group").textContent;
+        let outOfStock = stock.querySelector("out_of_stock").textContent;
+        let dependsOnStock =
+          stock.querySelector("depends_on_stock").textContent;
+
+        let xmlStock = '<?xml version="1.0" encoding="UTF-8"?>' +
+          '<prestashop xmlns:xlink="http://www.w3.org/1999/xlink">' +
+          '<stock_available>' +
+          '<id>' + idStock + '</id>' +
+          '<id_product>' + idProd + '</id_product>' +
+          '<id_product_attribute>' + idAttr + '</id_product_attribute>' +
+          '<id_shop>' + idShop + '</id_shop>' +
+          '<id_shop_group>' + idShopGroup + '</id_shop_group>' +
+          '<quantity>' + quantite + '</quantity>' +
+          '<depends_on_stock>' + dependsOnStock + '</depends_on_stock>' +
+          '<out_of_stock>' + outOfStock + '</out_of_stock>' +
+          '</stock_available>' +
+          '</prestashop>';
+
+        let { requetePut } = await import("../services/prestashopApi");
+        await requetePut("stock_availables", idStock, xmlStock);
+      } else {
+        // Au cas où le stock par défaut n'a pas été généré (ne devrait pas arriver souvent sur PS8, mais sécurité)
+        let xmlStock = `<?xml version="1.0" encoding="UTF-8"?>
+        <prestashop xmlns:xlink="http://www.w3.org/1999/xlink">
+          <stock_available>
+            <id_product>${idProduit}</id_product>
+            <id_product_attribute>${idCombinaison}</id_product_attribute>
+            <id_shop>1</id_shop>
+            <id_shop_group>0</id_shop_group>
+            <quantity>${quantite}</quantity>
+            <depends_on_stock>0</depends_on_stock>
+            <out_of_stock>2</out_of_stock>
+          </stock_available>
+        </prestashop>`;
+        let { requetePost } = await import("../services/prestashopApi");
+        await requetePost("stock_availables", xmlStock);
+      }
+    } catch (erreur) {
+      ajouterJournal("Erreur mise à jour stock déclinaison : " + erreur.message, "warning");
     }
   }
 

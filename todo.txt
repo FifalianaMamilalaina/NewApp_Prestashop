@@ -93,3 +93,24 @@ Backoffice
 FrontOffice{            
     Afficher la quantité en stock disponible sur la fiche produit
 }
+
+a modifier et verifier:{
+    apres l'import, dans http://localhost/prestashop_edition_classic_version_8.2.6/, il y a toujours aucun produit 
+    dans coter admin, il n'y a pas de categorie inserer pourtant dans new app, il y en a 
+    Création des Attributs (Karazany / Spécificité) , je sais pas mais c'est plus pris en compte, cad, quand je fais une commande, je vois plus ou je peux choisir sur un produit en fait
+    Voici ce qui est ecrit dans stock:{
+        Ref	Nom	Stock actuel
+        T_01	Tshirt	8
+        P_01	Pantalon	3
+        C_03	Casquette	9
+        M_02	Montre	11
+    } mais pourtant, dnas le fichier 2, c'est ecrit ca: {
+        reference,specificité,karazany,stock_initial,prix_vente_ttc
+        T_01,taille,ngoza,13,"12,5"
+        T_01,taille,kely,10,15
+        P_01,couleur,mainty,5,"23,49"
+        P_01,couleur,fotsy,3,"18,99"
+        C_03,,,10,
+        M_02,,,11,
+    } est ce que c'est normal
+}

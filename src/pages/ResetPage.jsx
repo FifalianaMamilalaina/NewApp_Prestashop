@@ -152,15 +152,23 @@ export default function ResetPage() {
       // Pour l'API de base Prestashop (qui n'a pas de requête "Truncate Table" ou de vidage massif)
       // On boucle impitoyablement ID par ID pour faire des appels DELETE ciblés.
       for (let i = 0; i < identifiantsVulnerables.length; i++) {
+        let idCible = identifiantsVulnerables[i];
+        
+        // SECURITE CRITIQUE : Ne JAMAIS supprimer les catégories Racine (1) et Accueil (2)
+        if (nomRessourceSQL === 'categories' && (idCible === '1' || idCible === '2' || idCible === 1 || idCible === 2)) {
+          quantiteAtomiseeActuelle++;
+          continue;
+        }
+
         try {
-          await requeteDelete(nomRessourceSQL, identifiantsVulnerables[i]);
+          await requeteDelete(nomRessourceSQL, idCible);
           ajouterUnJournal(
-            `${ressourceOfficielle.label} #${identifiantsVulnerables[i]} supprime`,
+            `${ressourceOfficielle.label} #${idCible} supprime`,
             "success",
           );
         } catch (erreurUnitaire) {
           ajouterUnJournal(
-            `${ressourceOfficielle.label} #${identifiantsVulnerables[i]} erreur : ${erreurUnitaire.message}`,
+            `${ressourceOfficielle.label} #${idCible} erreur : ${erreurUnitaire.message}`,
             "error",
           );
         }

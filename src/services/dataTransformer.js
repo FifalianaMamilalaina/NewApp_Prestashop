@@ -176,6 +176,8 @@ export async function trouverOuCreerCategorie(nomCategorie) {
     let xmlCreation = `<?xml version="1.0" encoding="UTF-8"?>
 <prestashop xmlns:xlink="http://www.w3.org/1999/xlink">
 <category>
+  <id_shop_default>1</id_shop_default>
+  <is_root_category>0</is_root_category>
   <active>1</active>
   <id_parent>2</id_parent>
   <name><language id="1"><![CDATA[${nomNettoye}]]></language></name>
