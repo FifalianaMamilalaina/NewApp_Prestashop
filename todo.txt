@@ -132,3 +132,45 @@ quand un anonyme se connecte, il peut naviger, ajouter au panier, mais au moment
     Date de naissance
 )
 une fois le compte creer, on va creer un compte de type guest ou invite, sachant qu'il y a 3 type de compte(Client, anonyme, Guest)
+
+ExistingAPP {
+    créer manuellement l’endpoint pour gérer manuellement le changement d’état
+    i. livré (idOrderState = 4)
+    ii. annulé (idOrderState = 6)
+        
+    // modules/mon_module/controllers/front/shiporder.php
+    $order = new Order((int)$id_order);
+    $history = new OrderHistory();
+    $history->id_order = $order->id;
+    $history->changeIdOrderState(4, $order); // déclenche TOUT
+}
+
+Note{
+    -Qté physique: quantite normal dans le Stock
+    -Qté reservé: quantité du produit qui sont en panier 
+    -Qté disponible: Qté physique - Qté reservé
+}
+
+NewAPP
+Backoffice{
+    a) Voici les état des commandes existants que nous allons utiliser
+    i. dans le panier (pas dans commande mais dans panier)
+    ii. paiement effecuté
+    iii. annulé
+    iv. livré
+    ps: si vide, on mettra dans le panier
+
+    quand l'etat de la commande est dans le panier, ajouter le produit en question dans le panier de l'utilisateur correspondant
+
+    b) Ajouter un bouton “annuler” et “livrer” dans la liste des commandes
+    (annuler, enleve des commandes, ajoute + le nombre de quantite commander en Qte physique et reduit ce meme nombre dans Qte reserve)
+    (livrer, enleve le nombre de quantite de la commande du produit dans Qte reserve)
+
+    c) Ajouter une page statistiques qui permet d’avoir le montant total des ventes (hors taxe) , le montant total d’achat (déjà hors taxe), et le bénéfice par catégorie de produit
+
+    d) créer le tableau suivant dans le dashboard
+
+    Catégorie  | Qté physique | Qté reservé | Qté disponible | 
+    -----------|--------------|-------------|----------------|
+    Habillement|      X       |      Y      |       Z        |
+}

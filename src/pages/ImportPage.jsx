@@ -522,13 +522,88 @@ export default function ImportPage() {
 
         let idAdresse = await creerAdresse(idClient, ligne);
         let idPanier = await creerPanier(idClient, idAdresse, ligne);
-        await creerCommande(idClient, idAdresse, idPanier, ligne);
+
+        // Si l'état est vide ou "dans le panier", on ne crée PAS de commande.
+        // Le panier restera orphelin et apparaîtra comme "Dans le panier" dans la liste.
+        let etatMinuscule = (ligne.etatTexte || "").trim().toLowerCase();
+        let estPanier = (!etatMinuscule || etatMinuscule.includes("panier"));
+
+        if (estPanier) {
+          // Injecter les produits dans le panier frontend (localStorage)
+          let clePanierLocal = 'panier_' + idClient;
+          let panierActuel = [];
+          try {
+            panierActuel = JSON.parse(localStorage.getItem(clePanierLocal) || '[]');
+          } catch(e) { panierActuel = []; }
+
+          for (let achat of ligne.achats) {
+            let idProduit = await trouverProduitParReference(achat.reference);
+            if (!idProduit) continue;
+
+            // Récupérer les infos du produit (nom, prix, image)
+            let nomProduit = achat.reference;
+            let prixProduit = 0;
+            let urlImage = '';
+            try {
+              let repProd = await requeteGet('products', idProduit);
+              nomProduit = repProd.documentElement.querySelector('name > language')?.textContent || achat.reference;
+              prixProduit = parseFloat(repProd.documentElement.querySelector('price')?.textContent || '0');
+              let idImg = repProd.documentElement.querySelector('id_default_image')?.textContent || '';
+              if (idImg && idImg !== '0' && idImg !== '') {
+                urlImage = '/api/images/products/' + idProduit + '/' + idImg + '?ws_key=' + import.meta.env.VITE_PS_API_KEY;
+              }
+            } catch(e) {}
+
+            // Chercher la combinaison si variante spécifiée
+            let idCombinaison = '0';
+            let labelDeclinaison = '';
+            let prixImpact = 0;
+            if (achat.variante && achat.variante !== '') {
+              try {
+                let refCombi = achat.reference + '_' + achat.variante;
+                let repCombi = await requeteGet('combinations', null, 'filter[reference]=' + encodeURIComponent(refCombi) + '&display=full');
+                let combi = repCombi.documentElement.querySelector('combination');
+                if (combi) {
+                  idCombinaison = combi.querySelector('id').textContent;
+                  prixImpact = parseFloat(combi.querySelector('price')?.textContent || '0');
+                  labelDeclinaison = achat.variante;
+                }
+              } catch(e) {}
+            }
+
+            let cleUnique = idProduit + '_' + idCombinaison;
+            let indexExistant = panierActuel.findIndex(item => item.cleUnique === cleUnique);
+
+            if (indexExistant >= 0) {
+              panierActuel[indexExistant].quantite += achat.quantite;
+            } else {
+              panierActuel.push({
+                cleUnique: cleUnique,
+                idProduit: idProduit,
+                idCombinaison: idCombinaison,
+                nom: nomProduit,
+                declinaison: labelDeclinaison,
+                prix: prixProduit + prixImpact,
+                quantite: achat.quantite,
+                urlImage: urlImage,
+              });
+            }
+          }
+
+          localStorage.setItem(clePanierLocal, JSON.stringify(panierActuel));
+          ajouterJournal(
+            'Panier frontend rempli pour "' + ligne.nom + '" (ID client ' + idClient + ', ' + ligne.achats.length + ' produit(s))',
+            "success",
+          );
+        } else {
+          await creerCommande(idClient, idAdresse, idPanier, ligne);
+          ajouterJournal(
+            'Commande pour "' + ligne.nom + '" créée avec succès !',
+            "success",
+          );
+        }
 
         nbSucces++;
-        ajouterJournal(
-          'Commande pour "' + ligne.nom + '" créée avec succès !',
-          "success",
-        );
       } catch (erreur) {
         listeErreurs.push("Ligne " + (i + 1) + ": " + erreur.message);
         ajouterJournal(
@@ -861,58 +936,67 @@ export default function ImportPage() {
       let reponse = await requeteGet("order_states", null, "display=full");
       let etats = reponse.documentElement.querySelectorAll("order_state");
 
+      // "en attente paiement à la livraison" => Awaiting Cash On Delivery validation
       if (
-        texteMinuscule.includes("attente") ||
+        texteMinuscule.includes("attente") &&
         texteMinuscule.includes("livraison")
       ) {
         for (let etat of etats) {
-          let nom = (
-            etat.querySelector("name > language")?.textContent || ""
-          ).toLowerCase();
-          if (
-            nom.includes("cash") ||
-            nom.includes("delivery") ||
-            nom.includes("cod")
-          ) {
+          let nom = (etat.querySelector("name > language")?.textContent || "").toLowerCase();
+          if (nom.includes("cash") || nom.includes("delivery") || nom.includes("cod") || nom.includes("livraison")) {
             return etat.querySelector("id").textContent;
           }
         }
-        return 13;
+        return 13; // Fallback
       }
 
+      // "paiement accepté" => Payment accepted
       if (
-        texteMinuscule.includes("accept") ||
-        texteMinuscule.includes("effectu") ||
-        texteMinuscule.includes("payé") ||
-        texteMinuscule.includes("paye")
+        texteMinuscule.includes("accepté") ||
+        texteMinuscule.includes("accepte")
       ) {
         for (let etat of etats) {
-          let nom = (
-            etat.querySelector("name > language")?.textContent || ""
-          ).toLowerCase();
-          if (nom.includes("accept") && nom.includes("payment")) {
+          let nom = (etat.querySelector("name > language")?.textContent || "").toLowerCase();
+          if (nom.includes("accept")) {
             return etat.querySelector("id").textContent;
           }
         }
         return 2;
       }
 
-      if (
-        texteMinuscule.includes("erreur") ||
-        texteMinuscule.includes("annul") ||
-        texteMinuscule.includes("échec") ||
-        texteMinuscule.includes("echec")
-      ) {
+      // "erreur de paiement" => Payment error
+      if (texteMinuscule.includes("erreur")) {
         for (let etat of etats) {
-          let nom = (
-            etat.querySelector("name > language")?.textContent || ""
-          ).toLowerCase();
-          if (nom.includes("cancel") || nom.includes("annul")) {
+          let nom = (etat.querySelector("name > language")?.textContent || "").toLowerCase();
+          if (nom.includes("error") || nom.includes("erreur")) {
             return etat.querySelector("id").textContent;
           }
         }
-        return 6;
+        return 8;
       }
+
+      // "en attente paiement par virement" => Awaiting bank wire payment
+      if (texteMinuscule.includes("virement")) {
+        for (let etat of etats) {
+          let nom = (etat.querySelector("name > language")?.textContent || "").toLowerCase();
+          if (nom.includes("wire") || nom.includes("virement")) {
+            return etat.querySelector("id").textContent;
+          }
+        }
+        return 10;
+      }
+
+      // "livree" => Delivered
+      if (texteMinuscule.includes("livr") || texteMinuscule.includes("delivered")) {
+        for (let etat of etats) {
+          let nom = (etat.querySelector("name > language")?.textContent || "").toLowerCase();
+          if (nom.includes("deliver") || nom.includes("livr")) {
+            return etat.querySelector("id").textContent;
+          }
+        }
+        return 5;
+      }
+
       return 13;
     } catch (erreur) {
       console.error("Erreur résolution état commande:", erreur);
@@ -949,7 +1033,8 @@ export default function ImportPage() {
       let enTetes = fichiersDetectes.declinaisons.donnees.enTetes;
       let lignes = fichiersDetectes.declinaisons.donnees.lignes;
       let enTetesMinus = enTetes.map(e => e.toLowerCase().trim());
-      let colonnesRequises = ['reference', 'stock_initial', 'prix_vente_ttc'];
+      // Requiert spécifiquement l'orthographe "specificité", mais insensible à la casse
+      let colonnesRequises = ['reference', 'specificité', 'karazany', 'stock_initial', 'prix_vente_ttc'];
       let colonnesManquantes = colonnesRequises.filter(c => !enTetesMinus.includes(c));
       if (colonnesManquantes.length > 0) {
         erreursBloquantes.push(`Déclinaisons - Colonnes manquantes : ${colonnesManquantes.join(', ')}`);

@@ -452,7 +452,15 @@ export async function transformerClientsCommandes(lignesBrutes, journaliser) {
   let resultats = [];
 
   for (let i = 0; i < lignesBrutes.length; i++) {
-    let ligne = lignesBrutes[i];
+    let ligneOrig = lignesBrutes[i];
+    
+    // Créer une copie de la ligne avec toutes les clés en minuscules (pour être insensible à la casse)
+    let ligne = {};
+    for (let cle in ligneOrig) {
+      if (cle && Object.prototype.hasOwnProperty.call(ligneOrig, cle)) {
+        ligne[cle.toLowerCase().trim()] = ligneOrig[cle];
+      }
+    }
 
     journaliser('Analyse du client/commande ' + (i + 1) + '/' + lignesBrutes.length + '...', 'info');
 

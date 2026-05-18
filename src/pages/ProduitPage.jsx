@@ -12,6 +12,17 @@ import { useParams, Link } from 'react-router-dom';
 import { ShoppingCart, ArrowLeft, Package } from 'lucide-react';
 import { requeteGet } from '../services/prestashopApi';
 
+function calculerBadge(dateDisponibilite) {
+  if (!dateDisponibilite || dateDisponibilite === "0000-00-00" || dateDisponibilite === "") return "";
+  let dateDisp = new Date(dateDisponibilite);
+  if (isNaN(dateDisp.getTime())) return "";
+  let maintenant = new Date();
+  let diffJours = Math.abs(maintenant - dateDisp) / (1000 * 60 * 60 * 24);
+  if (diffJours <= 1) return "HOT";
+  if (diffJours <= 7) return "NEW";
+  return "";
+}
+
 export default function ProduitPage() {
   let { id } = useParams(); // Récupérer l'ID depuis l'URL
   let [produit, setProduit] = useState(null);
@@ -44,6 +55,7 @@ export default function ProduitPage() {
       let descriptionCourte = noeud.querySelector('description_short > language')?.textContent || '';
       let reference = noeud.querySelector('reference')?.textContent || '';
       let idImageDefault = noeud.querySelector('id_default_image')?.textContent || '';
+      let dateDisponibilite = noeud.querySelector('available_date')?.textContent || '';
 
       let urlImage = '';
       if (idImageDefault && idImageDefault !== '' && idImageDefault !== '0') {
@@ -73,6 +85,7 @@ export default function ProduitPage() {
         reference: reference,
         urlImage: urlImage,
         stockGlobal: dicStock['0'] !== undefined ? dicStock['0'] : null,
+        badge: calculerBadge(dateDisponibilite),
       });
 
       // Récupérer les déclinaisons (combinaisons)
@@ -252,8 +265,17 @@ export default function ProduitPage() {
 
         {/* Détails */}
         <div style={{ flex: '1 1 300px' }}>
-          <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 8, letterSpacing: -0.5 }}>
+          <h1 style={{ fontSize: 28, fontWeight: 800, marginBottom: 8, letterSpacing: -0.5, display: 'flex', alignItems: 'center', gap: 12 }}>
             {produit.nom}
+            {produit.badge && (
+              <span style={{
+                background: produit.badge === 'HOT' ? '#cc0000' : '#0055cc',
+                color: 'white', fontSize: 12, fontWeight: 'bold',
+                padding: '4px 8px', borderRadius: 4, letterSpacing: 0.5,
+              }}>
+                {produit.badge}
+              </span>
+            )}
           </h1>
 
           {produit.reference && (

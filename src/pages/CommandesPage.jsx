@@ -13,7 +13,6 @@ import { requeteGet, requetePut } from "../services/prestashopApi";
 export default function CommandesPage() {
   let [commandes, setCommandes] = useState([]);
   let [chargement, setChargement] = useState(true);
-  let [etatsDisponibles, setEtatsDisponibles] = useState([]);
   let [journaux, setJournaux] = useState([]);
 
   let ajouterJournal = useCallback((message, type = "info") => {
@@ -21,47 +20,50 @@ export default function CommandesPage() {
     setJournaux((anciens) => [...anciens, { message, type, time: heure }]);
   }, []);
 
-  // Charger les commandes au démarrage
+  // Charger les commandes et paniers au démarrage
   useEffect(() => {
     chargerCommandes();
-    chargerEtats();
   }, []);
 
-  // Récupérer toutes les commandes
+  // Récupérer toutes les commandes et paniers
   async function chargerCommandes() {
     setChargement(true);
     try {
-      let reponse = await requeteGet(
-        "orders",
-        null,
-        "display=full&sort=[id_DESC]",
-      );
-      let noeuds = reponse.documentElement.querySelectorAll("order");
+      // 1. Charger les commandes
+      let reponseOrd = await requeteGet("orders", null, "display=full&sort=[id_DESC]");
+      let noeudsOrd = reponseOrd.documentElement.querySelectorAll("order");
+      
       let liste = [];
+      let idsCartsDansCommandes = new Set();
 
-      for (let noeud of noeuds) {
+      for (let noeud of noeudsOrd) {
         let id = noeud.querySelector("id")?.textContent || "";
         let idClient = noeud.querySelector("id_customer")?.textContent || "";
-        let etatActuel =
-          noeud.querySelector("current_state")?.textContent || "";
+        let idCart = noeud.querySelector("id_cart")?.textContent || "";
+        let etatActuel = noeud.querySelector("current_state")?.textContent || "";
         let totalPaye = noeud.querySelector("total_paid")?.textContent || "0";
         let dateAjout = noeud.querySelector("date_add")?.textContent || "";
         let paiement = noeud.querySelector("payment")?.textContent || "";
         let reference = noeud.querySelector("reference")?.textContent || "";
 
-        // Récupérer le nom du client
+        if (idCart) idsCartsDansCommandes.add(idCart);
+
+        // Nom du client (bypasse les appels unitaires par souci de perfs s'ils sont nombreux, mais gardé pour contexte)
         let nomClient = "Client #" + idClient;
-        try {
-          let reponseClient = await requeteGet("customers", idClient);
-          let prenom =
-            reponseClient.documentElement.querySelector("firstname")
-              ?.textContent || "";
-          let nom =
-            reponseClient.documentElement.querySelector("lastname")
-              ?.textContent || "";
-          nomClient = prenom + " " + nom;
-        } catch (e) {
-          // Pas grave, on garde le nom par défaut
+        if (idClient !== "0") {
+          try {
+            let reponseClient = await requeteGet("customers", idClient);
+            let prenom = reponseClient.documentElement.querySelector("firstname")?.textContent || "";
+            let nom = reponseClient.documentElement.querySelector("lastname")?.textContent || "";
+            nomClient = prenom + " " + nom;
+          } catch (e) {}
+        }
+
+        let isPanier = false;
+        // Si l'état n'est pas 2 (Paiement effectué), 4 (Livré), ou 6 (Annulé)
+        // La règle stipule : "si vide, on mettra dans le panier" (ce qui inclut Awaiting COD, Prep, etc.)
+        if (["2", "4", "6"].indexOf(String(etatActuel)) === -1) {
+            isPanier = true; 
         }
 
         liste.push({
@@ -73,38 +75,53 @@ export default function CommandesPage() {
           total: parseFloat(totalPaye).toFixed(2),
           date: dateAjout,
           paiement: paiement,
+          isPanier: isPanier
         });
       }
 
-      setCommandes(liste);
-      ajouterJournal(liste.length + " commande(s) chargée(s)", "success");
-    } catch (erreur) {
-      ajouterJournal(
-        "Erreur chargement commandes : " + erreur.message,
-        "error",
-      );
-    }
-    setChargement(false);
-  }
+      // 2. Charger les paniers (carts) abandonnés
+      let reponseCarts = await requeteGet("carts", null, "display=full&sort=[id_DESC]");
+      let noeudsCarts = reponseCarts.documentElement.querySelectorAll("cart");
 
-  // Récupérer les états de commande disponibles
-  async function chargerEtats() {
-    try {
-      let reponse = await requeteGet("order_states", null, "display=full");
-      let noeuds = reponse.documentElement.querySelectorAll("order_state");
-      let liste = [];
+      for (let cart of noeudsCarts) {
+        let id = cart.querySelector("id")?.textContent || "";
+        if (idsCartsDansCommandes.has(id)) continue; // Déjà converti en commande
 
-      for (let noeud of noeuds) {
-        let id = noeud.querySelector("id")?.textContent || "";
-        let nom =
-          noeud.querySelector("name > language")?.textContent || "État #" + id;
-        liste.push({ id: id, nom: nom });
+        let idClient = cart.querySelector("id_customer")?.textContent || "0";
+        let dateAjout = cart.querySelector("date_add")?.textContent || "";
+
+        let nomClient = "Client (Panier) #" + idClient;
+        if (idClient !== "0") {
+          try {
+            let reponseClient = await requeteGet("customers", idClient);
+            let prenom = reponseClient.documentElement.querySelector("firstname")?.textContent || "";
+            let nom = reponseClient.documentElement.querySelector("lastname")?.textContent || "";
+            nomClient = prenom + " " + nom;
+          } catch (e) {}
+        }
+
+        liste.push({
+          id: id,
+          reference: "-",
+          client: nomClient.trim(),
+          idClient: idClient,
+          etat: "panier",
+          total: "-",
+          date: dateAjout,
+          paiement: "-",
+          isPanier: true
+        });
       }
 
-      setEtatsDisponibles(liste);
+      // Tri global par date décroissante
+      liste.sort((a, b) => b.date.localeCompare(a.date));
+
+      setCommandes(liste);
+      ajouterJournal(liste.length + " élément(s) (Commandes + Paniers) chargé(s)", "success");
     } catch (erreur) {
-      console.error("Erreur chargement états:", erreur);
+      ajouterJournal("Erreur chargement : " + erreur.message, "error");
     }
+    setChargement(false);
   }
 
   // Changer l'état d'une commande
@@ -112,27 +129,24 @@ export default function CommandesPage() {
     try {
       ajouterJournal("Changement état commande #" + idCommande + "...", "info");
 
-      // Récupérer le XML BRUT de la commande (pas le DOM parsé)
-      // Pourquoi brut ? Car XMLSerializer modifie la structure et casse la regex
-      let cleApi = import.meta.env.VITE_PS_API_KEY;
-      let reponseBrute = await fetch(
-        "/api/orders/" + idCommande + "?ws_key=" + cleApi,
-        {
-          headers: { Accept: "application/xml" },
+      let reponse = await fetch(import.meta.env.VITE_PS_API_URL + "/update_order_state.php", {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
         },
-      );
-      let texteXml = await reponseBrute.text();
+        body: JSON.stringify({
+          id_order: idCommande,
+          id_order_state: nouvelEtat
+        })
+      });
 
-      // Remplacer le current_state dans le XML brut
-      // La balise PrestaShop ressemble à : <current_state xlink:href="..."><![CDATA[8]]></current_state>
-      // Le [^>]* gère les attributs comme xlink:href, le [\'s\'S]*? gère le contenu CDATA
-      texteXml = texteXml.replace(
-        /<current_state[^>]*>[\s\S]*?<\/current_state>/,
-        "<current_state>" + nouvelEtat + "</current_state>",
-      );
+      let resultat = await reponse.json();
 
-      await requetePut("orders", idCommande, texteXml);
-      ajouterJournal("Commande #" + idCommande + " → état changé !", "success");
+      if (!reponse.ok) {
+        throw new Error(resultat.error || "Erreur serveur inconnue.");
+      }
+
+      ajouterJournal("Commande #" + idCommande + " → " + resultat.message, "success");
 
       // Recharger la liste
       await chargerCommandes();
@@ -141,10 +155,15 @@ export default function CommandesPage() {
     }
   }
 
-  // Trouver le nom d'un état par son ID
-  function nomEtat(idEtat) {
-    let etat = etatsDisponibles.find((e) => e.id === idEtat);
-    return etat ? etat.nom : "État #" + idEtat;
+  // Trouver le nom officiel de l'état
+  function nomEtat(commande) {
+    if (commande.isPanier) return "Dans le panier";
+    switch (String(commande.etat)) {
+      case "2": return "Paiement effectué";
+      case "6": return "Annulé";
+      case "4": return "Livré";
+      default: return "Dans le panier";
+    }
   }
 
   return (
@@ -240,33 +259,39 @@ export default function CommandesPage() {
                           borderRadius: "999px",
                           fontSize: 12,
                           fontWeight: 600,
-                          background: "rgba(108, 92, 231, 0.1)",
-                          color: "var(--accent-secondary)",
-                          border: "1px solid rgba(108, 92, 231, 0.2)",
+                          background: commande.isPanier ? "#f1f2f6" : "rgba(108, 92, 231, 0.1)",
+                          color: commande.isPanier ? "#57606f" : "var(--accent-secondary)",
+                          border: commande.isPanier ? "1px solid #dfe4ea" : "1px solid rgba(108, 92, 231, 0.2)",
                         }}
                       >
-                        {nomEtat(commande.etat)}
+                        {nomEtat(commande)}
                       </span>
                     </td>
                     <td>
-                      <select
-                        className="select-field"
-                        style={{
-                          maxWidth: 200,
-                          fontSize: 12,
-                          padding: "6px 10px",
-                        }}
-                        value={commande.etat}
-                        onChange={(e) =>
-                          changerEtat(commande.id, e.target.value)
-                        }
-                      >
-                        {etatsDisponibles.map((etat) => (
-                          <option key={etat.id} value={etat.id}>
-                            {etat.nom}
-                          </option>
-                        ))}
-                      </select>
+                      {commande.isPanier ? (
+                        <span style={{color: '#a4b0be', fontSize: 13, fontStyle: 'italic'}}>Option non disponible</span>
+                      ) : (
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          {String(commande.etat) !== "6" && (
+                            <button
+                              onClick={() => changerEtat(commande.id, 6)}
+                              className="btn btn-danger"
+                              style={{ padding: '6px 12px', fontSize: 12 }}
+                            >
+                              Annuler
+                            </button>
+                          )}
+                          {String(commande.etat) !== "4" && (
+                            <button
+                              onClick={() => changerEtat(commande.id, 4)}
+                              className="btn btn-primary"
+                              style={{ padding: '6px 12px', fontSize: 12 }}
+                            >
+                              Livrer
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
