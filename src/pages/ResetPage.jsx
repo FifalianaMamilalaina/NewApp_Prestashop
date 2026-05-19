@@ -29,6 +29,9 @@ const RESSOURCES_REINITIALISABLES = RESSOURCES_PS.filter(
       "tax_rules",
       "tax_rule_groups",
       "order_states",
+      "stock_availables",
+      "order_details",
+      "order_histories",
     ].includes(r.key),
 );
 

@@ -174,3 +174,11 @@ Backoffice{
     -----------|--------------|-------------|----------------|
     Habillement|      X       |      Y      |       Z        |
 }
+
+modifications{
+    dans csv: 09/05/2026,Rakoto,rakoto@yopmail.com,XvzsX5O0!GBD0uXQ,Andoharanofotsy,"[(""T_01"";3;""ngoza"")]",
+    et dans new app, #103	-	Client Rakoto	2026-05-18 22:27:14	- €	-	Dans le panier	Panier en attente, explique moii
+    il faut pas oulier que, quand dans le csv, si l'etat est vide, l'etat est directement dans le panier
+
+    L'État des Stocks dans le dashboard ne change pas
+}

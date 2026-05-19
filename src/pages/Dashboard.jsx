@@ -36,6 +36,12 @@ export default function Dashboard() {
       let totalNb = 0;
 
       for (let noeud of noeuds) {
+        let etat = String(noeud.querySelector("current_state")?.textContent || "0");
+        // Ne compter que les commandes valides (Paiement effectué ou Livré)
+        if (etat !== "2" && etat !== "4" && etat !== "5") {
+          continue;
+        }
+
         // Extraire la date (format YYYY-MM-DD depuis "YYYY-MM-DD HH:MM:SS")
         let dateAjout = noeud.querySelector("date_add")?.textContent || "";
         let date = dateAjout.slice(0, 10) || "Inconnue";
@@ -56,13 +62,127 @@ export default function Dashboard() {
 
       setStats({ lignes, totalMontant, totalNb });
 
-      // 2. Récupération des Statistiques SQL personnalisées
-      let urlStats = import.meta.env.VITE_PS_API_URL + "/dashboard_stats.php";
-      let repStats = await fetch(urlStats);
-      if (repStats.ok) {
-        let sqlStats = await repStats.json();
-        setDonneesStats(sqlStats);
+      // 2. Récupération des données via API XML (pas de PHP custom)
+      // --- MARGES PAR CATÉGORIE ---
+      let margesParCat = {};
+      // Récupérer les order_details de toutes les commandes non annulées
+      for (let noeud of noeuds) {
+        let etat = noeud.querySelector("current_state")?.textContent || "0";
+        if (etat === "6") continue; // Ignorer les annulées
+
+        let idOrder = noeud.querySelector("id")?.textContent || "";
+        try {
+          let repDet = await requeteGet("order_details", null, "filter[id_order]=" + idOrder + "&display=full");
+          let details = repDet.documentElement.querySelectorAll("order_detail");
+          for (let d of details) {
+            let idProd = d.querySelector("product_id")?.textContent || "0";
+            let ventesHT = parseFloat(d.querySelector("total_price_tax_excl")?.textContent || "0");
+            let prixAchat = parseFloat(d.querySelector("original_wholesale_price")?.textContent || "0");
+            let qte = parseInt(d.querySelector("product_quantity")?.textContent || "0");
+
+            // Trouver la catégorie du produit
+            let nomCat = "Non classé";
+            try {
+              let repProd = await requeteGet("products", idProd);
+              let idCatDef = repProd.documentElement.querySelector("id_category_default")?.textContent || "2";
+              try {
+                let repCat = await requeteGet("categories", idCatDef);
+                nomCat = repCat.documentElement.querySelector("name > language")?.textContent || "Cat #" + idCatDef;
+              } catch(e) {}
+            } catch(e) {}
+
+            if (!margesParCat[nomCat]) margesParCat[nomCat] = { ventes_ht: 0, achats_ht: 0 };
+            margesParCat[nomCat].ventes_ht += ventesHT;
+            margesParCat[nomCat].achats_ht += prixAchat * qte;
+          }
+        } catch(e) {}
       }
+
+      let marges = Object.entries(margesParCat).map(([cat, vals]) => ({
+        categorie: cat,
+        ventes_ht: vals.ventes_ht,
+        achats_ht: vals.achats_ht,
+      }));
+
+      // --- STOCKS PAR CATÉGORIE ---
+      // Étape A : Récupérer la Qté native de PS (= quantity)
+      let stocksParCat = {};
+      let cacheNomCat = {}; // cache idProduit -> nomCatégorie
+
+      let repStock = await requeteGet("stock_availables", null, "display=full");
+      let noeudsStock = repStock.documentElement.querySelectorAll("stock_available");
+
+      for (let s of noeudsStock) {
+        let idProd = s.querySelector("id_product")?.textContent || "0";
+        let idAttr = s.querySelector("id_product_attribute")?.textContent || "0";
+        if (idAttr !== "0") continue; // Ligne globale du produit seulement
+
+        let psQuantity = parseInt(s.querySelector("quantity")?.textContent || "0");
+
+        // Trouver la catégorie
+        let nomCat = "Non classé";
+        if (cacheNomCat[idProd]) {
+          nomCat = cacheNomCat[idProd];
+        } else {
+          try {
+            let repProd = await requeteGet("products", idProd);
+            let idCatDef = repProd.documentElement.querySelector("id_category_default")?.textContent || "2";
+            try {
+              let repCat = await requeteGet("categories", idCatDef);
+              nomCat = repCat.documentElement.querySelector("name > language")?.textContent || "Cat #" + idCatDef;
+            } catch(e) {}
+          } catch(e) {}
+          cacheNomCat[idProd] = nomCat;
+        }
+
+        if (!stocksParCat[nomCat]) {
+          stocksParCat[nomCat] = { ps_quantity: 0, qte_dans_commandes: 0, qte_dans_paniers: 0 };
+        }
+        stocksParCat[nomCat].ps_quantity += psQuantity;
+      }
+
+      // Étape B : Quantités dans les commandes (Paiement effectué)
+      let repOrders = await requeteGet("orders", null, "display=full");
+      let noeudsOrdStock = repOrders.documentElement.querySelectorAll("order");
+      let idsCartsAvecCommande = new Set();
+      
+      for (let o of noeudsOrdStock) {
+        let idCart = o.querySelector("id_cart")?.textContent || "";
+        if (idCart) idsCartsAvecCommande.add(idCart);
+
+        let etatO = o.querySelector("current_state")?.textContent || "0";
+        if (etatO === "4" || etatO === "5" || etatO === "6") continue; // Livrées/Annulées ne sont plus physiques ni réservées
+
+        let idOrd = o.querySelector("id")?.textContent || "";
+        try {
+          let repDet = await requeteGet("order_details", null, "filter[id_order]=" + idOrd + "&display=full");
+          let dets = repDet.documentElement.querySelectorAll("order_detail");
+          for (let d of dets) {
+            let idProd = d.querySelector("product_id")?.textContent || "0";
+            let qte = parseInt(d.querySelector("product_quantity")?.textContent || "0");
+            let nomCat = cacheNomCat[idProd] || "Non classé";
+            if (!stocksParCat[nomCat]) stocksParCat[nomCat] = { ps_quantity: 0, qte_dans_commandes: 0, qte_dans_paniers: 0 };
+            stocksParCat[nomCat].qte_dans_commandes += qte;
+          }
+        } catch(e) {}
+      }
+
+      // Étape C : Calcul Final
+      // Le "Physique" = PS Quantity (qui a été déduit par les commandes actives) + Qté retenue dans commandes actives.
+      let stocks = Object.entries(stocksParCat).map(([cat, vals]) => {
+        let physique = vals.ps_quantity + vals.qte_dans_commandes;
+        let reservee = vals.qte_dans_commandes;
+        let dispo = physique - reservee; // C'est l'équivalent parfait du ps_quantity brut
+
+        return {
+          categorie: cat,
+          qte_physique: physique,
+          qte_reservee: reservee,
+          qte_disponible: dispo,
+        };
+      });
+
+      setDonneesStats({ marges, stocks });
 
     } catch (erreur) {
       console.error("Erreur stats:", erreur);

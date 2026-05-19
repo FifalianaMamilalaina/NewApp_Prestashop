@@ -442,12 +442,34 @@ export default function ImportPage() {
                 isDefault = 1;
                 cacheProduitsAvecDefaut[idProduit] = true;
              }
+
+             // Calcul de l'impact : prix final voulu = prix de la variation (Fichier 2)
+             // PrestaShop calcule : prix_base_HT + impact_HT = prix_final_HT
+             let prixImpact = 0;
+             try {
+               let repProd = await requeteGet('products', idProduit);
+               let prixBaseHT = parseFloat(repProd.documentElement.querySelector('price')?.textContent || '0');
+
+               // Recherche du taux de taxe depuis le CSV "Fichier 1" (produits)
+               let tauxTaxe = 0;
+               if (fichiersDetectes?.produits?.donnees?.lignes) {
+                 let prdCsv = fichiersDetectes.produits.donnees.lignes.find(p => p.reference === ligne.reference);
+                 if (prdCsv && (prdCsv.Taxe || prdCsv.taxe)) {
+                   let txt = prdCsv.Taxe || prdCsv.taxe;
+                   tauxTaxe = parseFloat(txt.replace(',', '.').replace('%', '')) || 0;
+                 }
+               }
+               
+               let prixCibleHT = (ligne.prixTTC || 0) / (1 + (tauxTaxe / 100));
+               prixImpact = parseFloat((prixCibleHT - prixBaseHT).toFixed(6));
+             } catch(e) {}
+
              let xmlCombi = `<?xml version="1.0" encoding="UTF-8"?>
              <prestashop xmlns:xlink="http://www.w3.org/1999/xlink">
                <combination>
                  <id_product>${idProduit}</id_product>
                  <reference><![CDATA[${referenceCombi}]]></reference>
-                 <price>${ligne.prixTTC || 0}</price>
+                 <price>${prixImpact.toFixed(6)}</price>
                  <minimal_quantity>1</minimal_quantity>
                  <default_on>${isDefault}</default_on>
                  <associations>
@@ -591,6 +613,39 @@ export default function ImportPage() {
           }
 
           localStorage.setItem(clePanierLocal, JSON.stringify(panierActuel));
+
+          // Augmenter la Qté réservée dans stock_availables pour chaque produit du panier
+          for (let achat of ligne.achats) {
+            let idProduit = await trouverProduitParReference(achat.reference);
+            if (!idProduit) continue;
+
+            let idAttrStock = '0';
+            if (achat.variante && achat.variante !== '') {
+              try {
+                let refCombi = achat.reference + '_' + achat.variante;
+                let repC = await requeteGet('combinations', null, 'filter[reference]=' + encodeURIComponent(refCombi) + '&display=full');
+                let combiNode = repC.documentElement.querySelector('combination');
+                if (combiNode) idAttrStock = combiNode.querySelector('id').textContent;
+              } catch(e) {}
+            }
+
+            try {
+              let filtreS = 'filter[id_product]=' + idProduit + '&filter[id_product_attribute]=' + idAttrStock + '&display=full';
+              let repS = await requeteGet('stock_availables', null, filtreS);
+              let noeudS = repS.documentElement.querySelector('stock_available');
+              if (noeudS) {
+                let idStock = noeudS.querySelector('id')?.textContent || '0';
+                let qteReservee = parseInt(noeudS.querySelector('reserved_quantity')?.textContent || '0');
+                qteReservee += achat.quantite;
+
+                // GET complet puis PUT
+                let repFull = await requeteGet('stock_availables', idStock);
+                let xmlS = new XMLSerializer().serializeToString(repFull.documentElement);
+                xmlS = xmlS.replace(/<reserved_quantity>[^<]*<\/reserved_quantity>/, '<reserved_quantity>' + qteReservee + '</reserved_quantity>');
+                await requetePut('stock_availables', idStock, xmlS);
+              }
+            } catch(e) {}
+          }
           ajouterJournal(
             'Panier frontend rempli pour "' + ligne.nom + '" (ID client ' + idClient + ', ' + ligne.achats.length + ' produit(s))',
             "success",
@@ -807,6 +862,15 @@ export default function ImportPage() {
     }
   }
 
+  function formatPSDate(dateFr) {
+    if (!dateFr) return "";
+    let parts = dateFr.trim().split("/");
+    if (parts.length === 3) {
+      return `<date_add>${parts[2]}-${parts[1]}-${parts[0]} 12:00:00</date_add>`;
+    }
+    return "";
+  }
+
   async function creerPanier(idClient, idAdresse, ligne) {
     try {
       let xmlProduitsPanier = "";
@@ -844,9 +908,11 @@ export default function ImportPage() {
         }
       }
 
+      let xmlDateAdd = formatPSDate(ligne.date);
+
       let xmlPanier = '<?xml version="1.0" encoding="UTF-8"?>' +
         '<prestashop xmlns:xlink="http://www.w3.org/1999/xlink">' +
-        '<cart>' +
+        '<cart>' + xmlDateAdd +
         '<id_customer>' + idClient + '</id_customer>' +
         '<id_address_delivery>' + idAdresse + '</id_address_delivery>' +
         '<id_address_invoice>' + idAdresse + '</id_address_invoice>' +
@@ -873,9 +939,11 @@ export default function ImportPage() {
         totalCommande += achat.quantite * 10;
       }
 
+      let xmlDateAdd = formatPSDate(ligne.date);
+
       let xmlCommande = '<?xml version="1.0" encoding="UTF-8"?>' +
         '<prestashop xmlns:xlink="http://www.w3.org/1999/xlink">' +
-        '<order>' +
+        '<order>' + xmlDateAdd +
         '<id_address_delivery>' + idAdresse + '</id_address_delivery>' +
         '<id_address_invoice>' + idAdresse + '</id_address_invoice>' +
         '<id_cart>' + idPanier + '</id_cart>' +
@@ -903,19 +971,14 @@ export default function ImportPage() {
       let idEtatCommande = await resoudreEtatCommande(ligne.etatTexte);
 
       if (String(idEtatCommande) !== "13") {
-        let cleApi = import.meta.env.VITE_PS_API_KEY;
-        let reponseBrute = await fetch(
-          "/api/orders/" + idCree + "?ws_key=" + cleApi,
-          {
-            headers: { Accept: "application/xml" },
-          },
-        );
-        let texteXml = await reponseBrute.text();
-        texteXml = texteXml.replace(
-          /<current_state[^>]*>[\s\S]*?<\/current_state>/,
-          "<current_state>" + idEtatCommande + "</current_state>",
-        );
-        await requetePut("orders", idCree, texteXml);
+        let xmlHistorique = `<?xml version="1.0" encoding="UTF-8"?>
+          <prestashop xmlns:xlink="http://www.w3.org/1999/xlink">
+            <order_history>
+              <id_order>${idCree}</id_order>
+              <id_order_state>${idEtatCommande}</id_order_state>
+            </order_history>
+          </prestashop>`;
+        await requetePost("order_histories", xmlHistorique);
       }
 
       ajouterJournal(
@@ -995,6 +1058,17 @@ export default function ImportPage() {
           }
         }
         return 5;
+      }
+
+      // "annule" => Canceled
+      if (texteMinuscule.includes("annul") || texteMinuscule.includes("cancel")) {
+        for (let etat of etats) {
+          let nom = (etat.querySelector("name > language")?.textContent || "").toLowerCase();
+          if (nom.includes("cancel") || nom.includes("annul")) {
+            return etat.querySelector("id").textContent;
+          }
+        }
+        return 6;
       }
 
       return 13;
